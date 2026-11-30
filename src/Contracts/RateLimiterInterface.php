@@ -6,9 +6,12 @@ namespace Contabilium\ReposicionFull\Contracts;
 
 interface RateLimiterInterface
 {
-    /** Intenta obtener 1 token. false si no hay cuota disponible ahora. */
-    public function tryAcquire(): bool;
+    /**
+     * Reserva 1 request de la integración dentro de la ventana.
+     * Si no hay cupo, retryAfterSeconds indica cuándo vuelve a entrar el más viejo.
+     */
+    public function tryAcquire(int $idIntegracion): RateLimitDecision;
 
-    /** Penaliza el bucket (p.ej. ante HTTP 429). */
-    public function penalize(int $seconds = 5): void;
+    /** Pausa solo esa integración (p.ej. ante HTTP 429). No cuenta un request nuevo. */
+    public function penalize(int $idIntegracion, int $seconds = 5): void;
 }

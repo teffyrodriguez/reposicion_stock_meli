@@ -127,6 +127,17 @@ final class InMemoryQueue implements QueueInterface
         return count($this->processing);
     }
 
+    /** @return list<ReposicionJob> */
+    public function processingJobs(): array
+    {
+        return array_map(
+            static fn (string $payload): ReposicionJob => ReposicionJob::fromArray(
+                json_decode($payload, true, 512, JSON_THROW_ON_ERROR)
+            ),
+            array_keys($this->processing),
+        );
+    }
+
     private function dedupKey(ReposicionJob $job): string
     {
         return hash('sha256', $job->businessKey());

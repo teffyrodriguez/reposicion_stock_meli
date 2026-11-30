@@ -13,7 +13,7 @@ use Contabilium\ReposicionFull\Domain\ReposicionJob;
 use Contabilium\ReposicionFull\Domain\ReplenishmentRecommendation;
 use Contabilium\ReposicionFull\Freshness\MlWeeklyWindow;
 use Contabilium\ReposicionFull\Queue\InMemoryQueue;
-use Contabilium\ReposicionFull\RateLimit\InMemoryTokenBucket;
+use Contabilium\ReposicionFull\RateLimit\InMemorySlidingWindowLimiter;
 use Contabilium\ReposicionFull\Support\FixedClock;
 use Contabilium\ReposicionFull\Testing\FakeMercadoLibreClient;
 use Contabilium\ReposicionFull\Testing\FakeRecommendationRepository;
@@ -25,7 +25,7 @@ final class ConsumerWorkerTest extends TestCase
     private InMemoryQueue $queue;
     private FakeRecommendationRepository $repo;
     private FakeMercadoLibreClient $meli;
-    private InMemoryTokenBucket $limiter;
+    private InMemorySlidingWindowLimiter $limiter;
     private ConsumerWorker $worker;
 
     protected function setUp(): void
@@ -36,7 +36,7 @@ final class ConsumerWorkerTest extends TestCase
         $this->queue = new InMemoryQueue($this->clock, visibilityTimeoutSeconds: 60);
         $this->repo = new FakeRecommendationRepository();
         $this->meli = new FakeMercadoLibreClient();
-        $this->limiter = new InMemoryTokenBucket($this->clock, maxTokens: 100, refillPerSecond: 100);
+        $this->limiter = new InMemorySlidingWindowLimiter($this->clock, maxRequests: 500, windowSeconds: 60);
         $this->worker = new ConsumerWorker(
             queue: $this->queue,
             recommendations: $this->repo,
@@ -49,8 +49,6 @@ final class ConsumerWorkerTest extends TestCase
                 maxAttempts: 3,
                 baseBackoffSeconds: 30,
                 jitterSeconds: 0,
-                rateLimitWaitAttempts: 1,
-                rateLimitWaitMicros: 0,
             ),
         );
     }
@@ -228,8 +226,7 @@ final class ConsumerWorkerTest extends TestCase
     public function testRateLimitExhaustedSchedulesRetry(): void
     {
         $this->enqueue('UP-RL', 1, 10);
-        // vaciar tokens y sin refill
-        $limiter = new InMemoryTokenBucket($this->clock, maxTokens: 0, refillPerSecond: 0);
+        $limiter = new InMemorySlidingWindowLimiter($this->clock, maxRequests: 0, windowSeconds: 60);
         $worker = new ConsumerWorker(
             $this->queue,
             $this->repo,
@@ -237,13 +234,50 @@ final class ConsumerWorkerTest extends TestCase
             $limiter,
             new MlWeeklyWindow(),
             $this->clock,
-            new ConsumerConfig(maxMessagesPerRun: 1, rateLimitWaitAttempts: 1, rateLimitWaitMicros: 0, jitterSeconds: 0),
+            new ConsumerConfig(maxMessagesPerRun: 1, jitterSeconds: 0),
         );
 
         $result = $worker->run();
 
         self::assertSame(1, $result->outcomes[ProcessingOutcome::RetryScheduled->value] ?? 0);
         self::assertSame(0, $this->meli->calls);
+        self::assertSame(0, $this->queue->dlqDepth());
+        $parked = $this->queue->processingJobs();
+        self::assertCount(1, $parked);
+        self::assertSame(0, $parked[0]->attempt);
+        self::assertSame('reconcile', $parked[0]->source);
+        self::assertSame(0, $this->queue->recoverStale($this->clock->now()->getTimestamp()));
+        $this->clock->advanceSeconds(60);
+        self::assertSame(1, $this->queue->recoverStale($this->clock->now()->getTimestamp()));
+    }
+
+    public function testFullIntegrationDoesNotBlockAnother(): void
+    {
+        $this->enqueue('UP-A', 1, 10);
+        $this->enqueue('UP-B', 1, 10);
+        $this->enqueue('UP-C', 1, 20);
+        $limiter = new InMemorySlidingWindowLimiter($this->clock, maxRequests: 1, windowSeconds: 60);
+        $worker = new ConsumerWorker(
+            $this->queue,
+            $this->repo,
+            $this->meli,
+            $limiter,
+            new MlWeeklyWindow(),
+            $this->clock,
+            new ConsumerConfig(maxMessagesPerRun: 3, jitterSeconds: 0),
+        );
+
+        $result = $worker->run();
+
+        self::assertSame(2, $this->meli->calls);
+        self::assertSame(2, $result->outcomes[ProcessingOutcome::UpsertOk->value] ?? 0);
+        self::assertSame(1, $result->outcomes[ProcessingOutcome::RetryScheduled->value] ?? 0);
+        self::assertSame(0, $this->queue->dlqDepth());
+        $parked = $this->queue->processingJobs();
+        self::assertCount(1, $parked);
+        self::assertSame(10, $parked[0]->idIntegracion);
+        self::assertSame('UP-B', $parked[0]->meLiUserProductId);
+        self::assertSame(0, $parked[0]->attempt);
     }
 
     private function enqueue(string $up, int $user, int $integration): void

@@ -28,12 +28,12 @@ Tests: `composer test`.
 | `Producer\ProducerJob` | Busca UP Full pendientes y encola en Redis (dedup + backpressure) |
 | `Consumer\ConsumerWorker` | Consume cola, respeta frescura/lunes ML, rate limit, GET ML, UPSERT, retry/DLQ |
 | `Freshness\MlWeeklyWindow` | Calcula inicio de ventana (refresh semanal los lunes) |
-| `RateLimit\*` / `Infrastructure\Redis\PhpRedisTokenBucket` | Token bucket (RPM configurable; ref. ML ~100 RPM) |
+| `RateLimit\*` / `Infrastructure\Redis\PhpRedisSlidingWindowLimiter` | Ventana de 500 requests por integración cada 60 segundos |
 | `Queue\InMemoryQueue` / `Infrastructure\Redis\PhpRedisQueue` | Cola, processing, dedup, DLQ |
 
 ## Rate limit
 
-El límite de ML aplica principalmente por **Client ID**. Este proceso usa un **token bucket** compartido (default ejemplo **25 RPM** reservados). Ante **HTTP 429** se penaliza el bucket y el mensaje reintenta con backoff. Ajustá `maxTokens` / `refillPerSecond` a la cuota real del endpoint de planes.
+Cada integración tiene un máximo de **500 requests** en cualquier intervalo de **60 segundos** (`ML_RATE_LIMIT_MAX` y `ML_RATE_LIMIT_WINDOW_SECONDS`). El cupo vive en Redis y lo comparten todos los consumidores. Si la integración está al tope, el mensaje se reprograma sin sumar intento. Ante **HTTP 429** se pausa solo esa integración 5 segundos y el mensaje reintenta con backoff.
 
 ## Explicación corta del proceso
 
@@ -43,4 +43,4 @@ El límite de ML aplica principalmente por **Client ID**. Este proceso usa un **
 
 ## Integración Contabilium
 
-Implementar las interfaces en `Contracts\` (SQL, cliente ML, UPSERT). En producción usar `PhpRedisQueue` + `PhpRedisTokenBucket` (extensión `phpredis`). Ver ejemplo SQL en `src/Infrastructure/Sql/SqlEligibleProductRepository.example.php`.
+Implementar las interfaces en `Contracts\` (SQL, cliente ML, UPSERT). En producción usar `PhpRedisQueue` + `PhpRedisSlidingWindowLimiter` (extensión `phpredis`). Ver ejemplo SQL en `src/Infrastructure/Sql/SqlEligibleProductRepository.example.php`.

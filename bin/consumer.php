@@ -41,6 +41,7 @@ try {
         maxMessagesPerRun: App::optionInt($opts, 'max-messages', $app->intEnv('CONSUMER_MAX_MESSAGES', 100)),
         maxAttempts: $app->intEnv('CONSUMER_MAX_ATTEMPTS', 5),
         visibilityTimeoutSeconds: $app->intEnv('CONSUMER_VISIBILITY_TIMEOUT', 120),
+        rateLimitPenaltySeconds: $app->intEnv('ML_RATE_LIMIT_PENALTY_SECONDS', 5),
     ));
 
     do {

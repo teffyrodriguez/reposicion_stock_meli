@@ -13,7 +13,7 @@ use Contabilium\ReposicionFull\Infrastructure\MercadoLibre\MockMercadoLibreClien
 use Contabilium\ReposicionFull\Infrastructure\MercadoLibre\SqlAccessTokenResolver;
 use Contabilium\ReposicionFull\Infrastructure\Redis\PhpRedisCheckpointStore;
 use Contabilium\ReposicionFull\Infrastructure\Redis\PhpRedisQueue;
-use Contabilium\ReposicionFull\Infrastructure\Redis\PhpRedisTokenBucket;
+use Contabilium\ReposicionFull\Infrastructure\Redis\PhpRedisSlidingWindowLimiter;
 use Contabilium\ReposicionFull\Infrastructure\Sql\SqlEligibleProductRepository;
 use Contabilium\ReposicionFull\Infrastructure\Sql\SqlRecommendationRepository;
 use Contabilium\ReposicionFull\Producer\ProducerConfig;
@@ -81,19 +81,17 @@ final class App
         var_dump($cola);
         var_dump("USA MOCK", $mock);
         $pdo = $this->pdo();
-        $rpm = (float) $this->env('ML_RESERVED_RPM', '25');
-        if ($rpm <= 0) {
-            throw new \RuntimeException('ML_RESERVED_RPM tiene que ser mayor a 0.');
-        }
+        $maxRequests = $this->intEnv('ML_RATE_LIMIT_MAX', 500);
+        $windowSeconds = $this->intEnv('ML_RATE_LIMIT_WINDOW_SECONDS', 60);
 
         return new ConsumerWorker(
             queue: $cola,
             recommendations: new SqlRecommendationRepository($pdo),
             meliClient: $this->meliClient($mock, $pdo, $path),
-            rateLimiter: new PhpRedisTokenBucket(
+            rateLimiter: new PhpRedisSlidingWindowLimiter(
                 redis: $redis,
-                maxTokens: $rpm,
-                refillPerSecond: $rpm / 60,
+                maxRequests: $maxRequests,
+                windowSeconds: $windowSeconds,
             ),
             weeklyWindow: $this->weeklyWindow(),
             clock: new SystemClock(),

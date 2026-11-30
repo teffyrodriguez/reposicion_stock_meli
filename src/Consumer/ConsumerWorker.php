@@ -95,7 +95,24 @@ final class ConsumerWorker
                 return ProcessingOutcome::NoopFresh;
             }
 
-            $this->acquireRateLimitOrFail();
+            $decision = $this->rateLimiter->tryAcquire($job->idIntegracion);
+            if (!$decision->allowed) {
+                $delay = max(1, $decision->retryAfterSeconds);
+                $visibleAt = $this->clock->now()->getTimestamp() + $delay;
+                $this->queue->scheduleRetry($job, $visibleAt);
+                $this->logger->info('reposicion.consumer.postponed', [
+                    'jobId' => $job->jobId,
+                    'IDUsuario' => $job->idUsuario,
+                    'IDIntegracion' => $job->idIntegracion,
+                    'MeLiUserProductId' => $job->meLiUserProductId,
+                    'attempt' => $job->attempt,
+                    'outcome' => ProcessingOutcome::RetryScheduled->value,
+                    'lastError' => $job->lastError,
+                    'delaySeconds' => $delay,
+                ]);
+
+                return ProcessingOutcome::RetryScheduled;
+            }
 
             try {
                 $recommendation = $this->meliClient->getReplenishmentRecommendation(
@@ -153,7 +170,7 @@ final class ConsumerWorker
             return ProcessingOutcome::UpsertOk;
         } catch (RetryableException $e) {
             if ($e->penalizeRateLimit) {
-                $this->rateLimiter->penalize(5);
+                $this->rateLimiter->penalize($job->idIntegracion, $this->config->rateLimitPenaltySeconds);
             }
 
             return $this->handleRetry($job, $e->getMessage());
@@ -166,18 +183,6 @@ final class ConsumerWorker
         } catch (\Throwable $e) {
             return $this->handleRetry($job, $e->getMessage());
         }
-    }
-
-    private function acquireRateLimitOrFail(): void
-    {
-        for ($i = 0; $i < $this->config->rateLimitWaitAttempts; $i++) {
-            if ($this->rateLimiter->tryAcquire()) {
-                return;
-            }
-            usleep($this->config->rateLimitWaitMicros);
-        }
-
-        throw new RetryableException('rate_limiter_exhausted', penalizeRateLimit: false);
     }
 
     private function handleRetry(ReposicionJob $job, string $error): ProcessingOutcome
