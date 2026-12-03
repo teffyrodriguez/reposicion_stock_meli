@@ -48,6 +48,7 @@ final class FakeRecommendationRepository implements RecommendationRepositoryInte
         \DateTimeImmutable $updatedAt,
         \DateTimeImmutable $semanaRecomendacion,
         bool $actualizarFechaSemanal = true,
+        ?int $idConfiguracionPublicacionIntegracion = null,
     ): void {
         $this->freshUntil[$this->key($idUsuario, $idIntegracion, $meLiUserProductId)] = $updatedAt;
         $this->notFound[] = [
@@ -58,6 +59,7 @@ final class FakeRecommendationRepository implements RecommendationRepositoryInte
             'updatedAt' => $updatedAt,
             'semanaRecomendacion' => $semanaRecomendacion,
             'actualizarFechaSemanal' => $actualizarFechaSemanal,
+            'IDConfiguracionPublicacionIntegracion' => $idConfiguracionPublicacionIntegracion,
         ];
     }
 

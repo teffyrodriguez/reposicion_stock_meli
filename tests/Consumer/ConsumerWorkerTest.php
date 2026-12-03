@@ -107,6 +107,7 @@ final class ConsumerWorkerTest extends TestCase
         self::assertCount(1, $this->repo->notFound);
         self::assertSame('not_found', $this->repo->notFound[0]['estadoConsulta']);
         self::assertTrue($this->repo->notFound[0]['actualizarFechaSemanal']);
+        self::assertSame(55, $this->repo->notFound[0]['IDConfiguracionPublicacionIntegracion']);
         self::assertSame(0, $this->queue->dlqDepth());
     }
 

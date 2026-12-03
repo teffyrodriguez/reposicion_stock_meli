@@ -136,6 +136,7 @@ final class ConsumerWorker
                         $this->clock->now(),
                         $windowStart,
                         actualizarFechaSemanal: $e->httpStatus !== 403,
+                        idConfiguracionPublicacionIntegracion: $job->idConfiguracionPublicacionIntegracion,
                     );
                 } else {
                     $this->recommendations->upsert(

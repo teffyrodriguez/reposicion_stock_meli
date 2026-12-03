@@ -80,7 +80,9 @@ final class SqlRecommendationRepository implements RecommendationRepositoryInter
         \DateTimeImmutable $updatedAt,
         \DateTimeImmutable $semanaRecomendacion,
         bool $actualizarFechaSemanal = true,
+        ?int $idConfiguracionPublicacionIntegracion = null,
     ): void {
+        $titulo = $this->titulo($idUsuario, $idIntegracion, $meLiUserProductId, $idConfiguracionPublicacionIntegracion);
         $updateFechaSemanal = $actualizarFechaSemanal ? "FechaSemanal = :fechaSemanal,\n    " : '';
         $sql = <<<SQL
 SET NOCOUNT ON;
@@ -98,10 +100,10 @@ WHEN MATCHED THEN UPDATE SET
     EstadoConsulta = :estadoConsulta
 WHEN NOT MATCHED THEN INSERT (
     MeLiUserProductId, IDIntegracion, IDUsuario,
-    FechaSemanal, FechaActualizacion, EstadoConsulta
+    FechaSemanal, FechaActualizacion, EstadoConsulta, Titulo
 ) VALUES (
     :meLiUserProductIdIns, :idIntegracionIns, :idUsuarioIns,
-    :fechaSemanalIns, :fechaActualizacionIns, :estadoConsultaIns
+    :fechaSemanalIns, :fechaActualizacionIns, :estadoConsultaIns, :tituloIns
 );
 SQL;
 
@@ -124,6 +126,7 @@ SQL;
         $this->bind($stmt, 'fechaSemanalIns', $fechaSemanal, PDO::PARAM_STR);
         $this->bind($stmt, 'fechaActualizacionIns', $fechaActualizacion, PDO::PARAM_STR);
         $this->bind($stmt, 'estadoConsultaIns', $estado, PDO::PARAM_STR);
+        $this->bind($stmt, 'tituloIns', $titulo, PDO::PARAM_STR);
         $stmt->execute();
     }
 

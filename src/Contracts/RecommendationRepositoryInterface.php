@@ -20,7 +20,7 @@ interface RecommendationRepositoryInterface
     /**
      * Actualiza FechaActualizacion y EstadoConsulta.
      * FechaSemanal se actualiza salvo que $actualizarFechaSemanal sea false.
-     * Si la fila no existe, la inserta con FechaSemanal y el resto de columnas en NULL.
+     * Si la fila no existe, la inserta con FechaSemanal y Titulo. El resto queda en NULL.
      */
     public function markEstadoConsulta(
         int $idUsuario,
@@ -30,6 +30,7 @@ interface RecommendationRepositoryInterface
         \DateTimeImmutable $updatedAt,
         \DateTimeImmutable $semanaRecomendacion,
         bool $actualizarFechaSemanal = true,
+        ?int $idConfiguracionPublicacionIntegracion = null,
     ): void;
 
     public function upsert(
